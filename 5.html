@@ -1,0 +1,399 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>合川文化探索 - 精确坐标点位</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            background: #2b2b2b;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            font-family: 'Segoe UI', 'Poppins', 'Microsoft YaHei', sans-serif;
+            padding: 20px;
+        }
+
+        /* 竖向A3 宽29.7cm 高42cm */
+        .map-container {
+            position: relative;
+            width: 100%;
+            max-width: 500px;
+            margin: 0 auto;
+            aspect-ratio: 29.7 / 42;
+            background-image: url('background.png');
+            background-size: 100% 100%;
+            background-position: center;
+            background-repeat: no-repeat;
+            background-color: #f0e8d9;
+            border-radius: 8px;
+            box-shadow: 0 25px 45px rgba(0,0,0,0.3);
+        }
+        
+        @supports not (aspect-ratio: 29.7/42) {
+            .map-container::before {
+                content: "";
+                display: block;
+                padding-bottom: 141.41%;
+                width: 100%;
+            }
+        }
+
+        .hotspot {
+            position: absolute;
+            z-index: 20;
+            cursor: pointer;
+            width: 44px;
+            height: 44px;
+            background: rgba(255, 200, 50, 0.95);
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            box-shadow: 0 0 0 3px rgba(255,245,180,0.9), 0 4px 12px rgba(0,0,0,0.3);
+            transition: transform 0.2s ease, box-shadow 0.2s;
+            font-weight: bold;
+            color: #3e2a1f;
+            font-size: 20px;
+            backdrop-filter: blur(2px);
+            transform: translate(-50%, -50%);
+        }
+        .hotspot:hover {
+            transform: translate(-50%, -50%) scale(1.12);
+            background: #ffb82e;
+            box-shadow: 0 0 0 5px rgba(255,215,0,0.9);
+        }
+        
+        /* 精准匹配坐标点位 */
+        .hotspot[data-id="1"] { left: 53.87%; top: 50.00%; }
+        .hotspot[data-id="2"] { left: 37.04%; top: 66.67%; }
+        .hotspot[data-id="3"] { left: 33.67%; top: 38.10%; }
+        .hotspot[data-id="4"] { left: 43.77%; top: 30.95%; }
+        .hotspot[data-id="5"] { left: 74.07%; top: 38.10%; }
+        
+        .score-panel {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            background: rgba(0,0,0,0.7);
+            backdrop-filter: blur(10px);
+            padding: 8px 18px;
+            border-radius: 50px;
+            color: #ffd966;
+            font-weight: bold;
+            font-size: 1.1rem;
+            z-index: 100;
+            pointer-events: none;
+            border: 1px solid rgba(255,215,0,0.5);
+        }
+        .score-panel span:first-child { font-size: 1.2rem; margin-right: 5px; }
+        #scoreValue { font-size: 1.6rem; color: #ffb347; font-weight: bold; margin: 0 4px; }
+        
+        .instruction {
+            position: absolute;
+            bottom: 12px;
+            left: 12px;
+            background: rgba(0,0,0,0.55);
+            backdrop-filter: blur(4px);
+            border-radius: 24px;
+            padding: 4px 12px;
+            font-size: 10px;
+            color: #f2e8cf;
+            z-index: 99;
+            pointer-events: none;
+        }
+        
+        .quiz-modal {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0,0,0,0.8);
+            backdrop-filter: blur(8px);
+            z-index: 1000;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            visibility: hidden;
+            opacity: 0;
+            transition: visibility 0.2s, opacity 0.2s;
+        }
+        .quiz-modal.active {
+            visibility: visible;
+            opacity: 1;
+        }
+        .quiz-card {
+            background: #fffef5;
+            max-width: 420px;
+            width: 90%;
+            border-radius: 56px;
+            box-shadow: 0 30px 45px rgba(0,0,0,0.4);
+            overflow: hidden;
+            animation: slideUp 0.3s ease;
+            text-align: center;
+        }
+        @keyframes slideUp {
+            from { transform: translateY(40px); opacity: 0; }
+            to { transform: translateY(0); opacity: 1; }
+        }
+        .quiz-header {
+            background: #ffc107;
+            padding: 18px 20px 12px;
+            color: #2c2418;
+        }
+        .quiz-header h3 { font-size: 1.5rem; margin-bottom: 6px; }
+        .quiz-header p { font-size: 0.8rem; background: rgba(0,0,0,0.12); display: inline-block; padding: 4px 14px; border-radius: 40px; }
+        .quiz-body { padding: 22px 20px 28px; }
+        .question-text { font-size: 1.2rem; font-weight: 600; margin-bottom: 20px; color: #2f4d2d; }
+        .options { display: flex; flex-direction: column; gap: 10px; margin-bottom: 22px; }
+        .option-btn {
+            background: #f5f0e2;
+            border: 2px solid #e2d8c0;
+            border-radius: 60px;
+            padding: 10px 14px;
+            font-size: 0.9rem;
+            text-align: left;
+            font-weight: 500;
+            cursor: pointer;
+            transition: 0.1s;
+        }
+        .option-btn:hover:not(:disabled) { background: #ffefc0; border-color: #e2a526; }
+        .option-btn:disabled { opacity: 0.7; cursor: default; }
+        .feedback {
+            background: #f9efde;
+            border-radius: 40px;
+            padding: 10px 14px;
+            margin-top: 10px;
+            font-size: 0.85rem;
+            color: #5c482a;
+        }
+        .next-btn, .route-btn {
+            background: #c46f2e;
+            border: none;
+            color: white;
+            font-weight: bold;
+            padding: 10px 16px;
+            border-radius: 60px;
+            margin-top: 10px;
+            cursor: pointer;
+            font-size: 0.9rem;
+            width: 100%;
+        }
+        .route-btn { background: #2f6b2f; margin-top: 6px; }
+        .next-btn:hover { background: #a8591f; }
+        .route-btn:hover { background: #1f541f; }
+        .score-area { font-size: 0.8rem; background: #e7dcc8; border-radius: 50px; padding: 4px 14px; margin-bottom: 14px; display: inline-block; }
+        .close-modal { margin-top: 12px; background: none; border: none; text-decoration: underline; color: #b87c4f; cursor: pointer; font-size: 0.75rem; }
+        .toast-msg {
+            position: fixed;
+            bottom: 30px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: #222222dd;
+            backdrop-filter: blur(12px);
+            color: #ffeaac;
+            padding: 8px 20px;
+            border-radius: 60px;
+            font-weight: 500;
+            z-index: 200;
+            transition: 0.2s;
+            pointer-events: none;
+            font-size: 0.85rem;
+            white-space: nowrap;
+            border-left: 4px solid gold;
+        }
+        @media (max-width: 600px) {
+            .hotspot { width: 36px; height: 36px; font-size: 16px; }
+        }
+    </style>
+</head>
+<body>
+
+<div class="map-container" id="mapContainer">
+    <div class="hotspot" data-id="1" data-name="钓鱼城历史文化博物馆" data-distance="6.7km·约15分钟"><span>📍</span></div>
+    <div class="hotspot" data-id="2" data-name="合川区图书馆总馆" data-distance="3.4km·约9分钟"><span>📍</span></div>
+    <div class="hotspot" data-id="3" data-name="合川桃片博物馆" data-distance="8.6km·约18分钟"><span>📍</span></div>
+    <div class="hotspot" data-id="4" data-name="钓鱼城古战场遗址博物馆" data-distance="8.9km·约20分钟"><span>📍</span></div>
+    <div class="hotspot" data-id="5" data-name="合川美术馆" data-distance="9km·约20分钟"><span>🎨</span></div>
+    <div class="instruction">💡 点击📍图标 → 答题赚积分 → 查看路线</div>
+</div>
+
+<div class="score-panel"><span>🏆</span> 文化积分: <span id="scoreValue">0</span> 分</div>
+
+<div id="quizModal" class="quiz-modal">
+    <div class="quiz-card">
+        <div class="quiz-header"><h3 id="modalTitle">钓鱼城历史文化博物馆</h3><p id="modalDistance">距离: 6.7km · 约15分钟</p></div>
+        <div class="quiz-body">
+            <div class="score-area" id="pointScoreInfo">✨ 本题积分: +10</div>
+            <div class="question-text" id="questionText">加载中...</div>
+            <div class="options" id="optionsContainer"></div>
+            <div class="feedback" id="feedbackArea"><span id="feedbackMsg">选择正确答案，赢取文化积分</span></div>
+            <button class="next-btn" id="nextQuestionBtn">下一题 ➡️</button>
+            <button class="route-btn" id="showRouteBtn">🚗 查看路线 & 导航</button>
+            <button class="close-modal" id="closeModalBtn">✖️ 关闭</button>
+        </div>
+    </div>
+</div>
+
+<div id="toastMsg" class="toast-msg" style="opacity:0; visibility: hidden;"></div>
+
+<script>
+    const spotsData = {
+        1: { name: "钓鱼城历史文化博物馆", distance: "6.7km · 约15分钟",
+            questions: [
+                { text: "钓鱼城之战发生在哪个朝代?", options: ["南宋", "北宋", "明朝", "元朝"], correct: 0, score: 10, answered: false },
+                { text: "钓鱼城被称为“上帝折鞭处”与哪位历史人物相关?", options: ["蒙哥", "忽必烈", "铁木真", "窝阔台"], correct: 0, score: 10, answered: false },
+                { text: "钓鱼城遗址位于重庆哪个区?", options: ["合川区", "渝中区", "沙坪坝区", "北碚区"], correct: 0, score: 10, answered: false }
+            ] },
+        2: { name: "合川区图书馆总馆", distance: "3.4km · 约9分钟",
+            questions: [
+                { text: "合川区图书馆新馆位于哪个街道?", options: ["南津街", "合阳城", "钓鱼城街道", "大石街道"], correct: 0, score: 10, answered: false },
+                { text: "图书馆总分馆制中，总馆的核心功能是?", options: ["数字资源共享", "只提供借书", "举办画展", "古籍修复"], correct: 0, score: 10, answered: false },
+                { text: "合川图书馆的特色文化品牌是?", options: ["‘三江大讲堂’", "‘合川读书月’", "‘少儿绘本季’", "‘钓鱼城论坛’"], correct: 0, score: 10, answered: false }
+            ] },
+        3: { name: "合川桃片博物馆", distance: "8.6km · 约18分钟",
+            questions: [
+                { text: "合川桃片的主要原料是什么?", options: ["糯米、核桃", "大米、花生", "小麦、芝麻", "玉米、杏仁"], correct: 0, score: 10, answered: false },
+                { text: "合川桃片是哪个级别的非物质文化遗产?", options: ["重庆市非遗", "国家级非遗", "合川区级", "世界级"], correct: 0, score: 10, answered: false },
+                { text: "传统合川桃片最经典的口味是?", options: ["甜桃片", "咸味", "麻辣味", "五香味"], correct: 0, score: 10, answered: false }
+            ] },
+        4: { name: "钓鱼城古战场遗址博物馆", distance: "8.9km · 约20分钟",
+            questions: [
+                { text: "钓鱼城古战场著名的防御城墙?", options: ["一字城墙", "瓮城", "马面墙", "护城堤"], correct: 0, score: 10, answered: false },
+                { text: "蒙哥汗在钓鱼城之战中因何而死?", options: ["被炮石所伤", "中箭", "瘟疫", "坠马"], correct: 0, score: 10, answered: false },
+                { text: "钓鱼城保卫战坚守了多少年?", options: ["36年", "20年", "10年", "50年"], correct: 0, score: 10, answered: false }
+            ] },
+        5: { name: "合川美术馆", distance: "9km · 约20分钟",
+            questions: [
+                { text: "合川美术馆位于合川哪个公园附近?", options: ["东津沱滨江公园", "人民公园", "文峰公园", "花果山公园"], correct: 2, score: 10, answered: false },
+                { text: "以下哪位合川籍画家以画梅花著名?", options: ["周北溪", "江潮", "刘阿本", "陈子庄"], correct: 0, score: 10, answered: false },
+                { text: "合川美术馆的主要功能?", options: ["艺术展览与公共教育", "古董收藏", "商业拍卖", "艺术家工作室"], correct: 0, score: 10, answered: false }
+            ] }
+    };
+
+    let totalScore = 0, currentSpotId = null, currentQuestionIdx = 0, currentQuestionsArray = [], hasAnsweredCurrent = false;
+    const modal = document.getElementById('quizModal'), toastEl = document.getElementById('toastMsg');
+    const modalTitle = document.getElementById('modalTitle'), modalDistance = document.getElementById('modalDistance');
+    const questionTextEl = document.getElementById('questionText'), optionsContainer = document.getElementById('optionsContainer');
+    const feedbackMsgSpan = document.getElementById('feedbackMsg'), nextBtn = document.getElementById('nextQuestionBtn');
+    const routeBtn = document.getElementById('showRouteBtn'), closeModalBtn = document.getElementById('closeModalBtn');
+    const scoreValueSpan = document.getElementById('scoreValue'), pointScoreInfo = document.getElementById('pointScoreInfo');
+    
+    let toastTimer = null;
+    function showToast(msg, duration = 2800) {
+        if(toastTimer) clearTimeout(toastTimer);
+        toastEl.style.visibility = "visible";
+        toastEl.style.opacity = "1";
+        toastEl.innerText = msg;
+        toastTimer = setTimeout(() => { toastEl.style.opacity = "0"; toastEl.style.visibility = "hidden"; }, duration);
+    }
+    function updateScoreUI() { scoreValueSpan.innerText = totalScore; }
+    function addPoints(points) { totalScore += points; updateScoreUI(); showToast(`🎉 +${points}分！ 总积分 ${totalScore}`, 1500); }
+    
+    function loadCurrentQuestion() {
+        if (!currentSpotId || !currentQuestionsArray.length) return;
+        const q = currentQuestionsArray[currentQuestionIdx];
+        if (!q) {
+            questionTextEl.innerText = "🏆 文化达人！已完成所有题目 🏆";
+            optionsContainer.innerHTML = '<div style="padding:16px;text-align:center;">🎉 获得本景点勋章 🎉</div>';
+            feedbackMsgSpan.innerText = "继续探索其他地标吧！";
+            nextBtn.style.display = "none";
+            pointScoreInfo.innerText = "✨ 闯关完成 ✨";
+            return;
+        }
+        nextBtn.style.display = "block";
+        pointScoreInfo.innerText = `⭐ 本题积分: ${q.score}分`;
+        questionTextEl.innerText = q.text;
+        hasAnsweredCurrent = q.answered === true;
+        let html = '';
+        q.options.forEach((opt, idx) => {
+            let disabled = hasAnsweredCurrent ? 'disabled' : '';
+            let style = '';
+            if (hasAnsweredCurrent && idx === q.correct) style = 'style="background:#c8e6c9; border-color:#2e7d32;"';
+            else if (hasAnsweredCurrent && q.userSelected === idx && idx !== q.correct) style = 'style="background:#ffdede;"';
+            html += `<button class="option-btn" data-opt-index="${idx}" ${disabled} ${style}>${String.fromCharCode(65+idx)}. ${opt}</button>`;
+        });
+        optionsContainer.innerHTML = html;
+        feedbackMsgSpan.innerText = hasAnsweredCurrent ? (q.answered ? `✅ 已答对此题，获得 ${q.score} 分` : `📖 本题已作答`) : "🤔 选择一个答案，答对即可得分！";
+        document.querySelectorAll('.option-btn').forEach(btn => btn.addEventListener('click', optionHandler));
+    }
+    
+    function optionHandler(e) {
+        if (hasAnsweredCurrent) { showToast("本题已完成，进入下一题", 1200); return; }
+        const selected = parseInt(e.currentTarget.dataset.optIndex);
+        const q = currentQuestionsArray[currentQuestionIdx];
+        if (!q) return;
+        const correct = (selected === q.correct);
+        if (correct && !q.answered) {
+            q.answered = true; q.userSelected = selected;
+            addPoints(q.score);
+            feedbackMsgSpan.innerHTML = `✅ 回答正确！ +${q.score}分。 “${q.options[q.correct]}” 正确。`;
+            hasAnsweredCurrent = true;
+            loadCurrentQuestion();
+        } else if (!correct && !q.answered) {
+            q.answered = false; q.userSelected = selected;
+            feedbackMsgSpan.innerHTML = `❌ 错误！正确答案是 “${q.options[q.correct]}”。 继续努力！`;
+            hasAnsweredCurrent = true;
+            loadCurrentQuestion();
+        } else { showToast("此题已经作答过了", 1000); }
+    }
+    
+    function nextQuestion() {
+        if (!currentSpotId) return;
+        if (currentQuestionIdx + 1 < currentQuestionsArray.length) {
+            currentQuestionIdx++;
+            loadCurrentQuestion();
+        } else {
+            feedbackMsgSpan.innerText = "🌟 完成了本景点全部问答！ 🌟";
+            nextBtn.style.display = "none";
+            showToast("全景点通关！继续点击其他地标", 2000);
+        }
+    }
+    
+    function showRoute() {
+        if (currentSpotId && spotsData[currentSpotId]) {
+            const spot = spotsData[currentSpotId];
+            showToast(`🚗 前往「${spot.name}」距离 ${spot.distance}`, 3800);
+            feedbackMsgSpan.innerHTML += `<br/>📍 路线: ${spot.name} 约 ${spot.distance}`;
+        }
+    }
+    
+    function openSpot(id) {
+        const spot = spotsData[id];
+        if (!spot) return;
+        currentSpotId = id;
+        currentQuestionsArray = spot.questions;
+        currentQuestionIdx = 0;
+        modalTitle.innerText = spot.name;
+        modalDistance.innerText = `距离: ${spot.distance}`;
+        loadCurrentQuestion();
+        modal.classList.add('active');
+    }
+    
+    function closeModal() { modal.classList.remove('active'); currentSpotId = null; }
+    
+    document.querySelectorAll('.hotspot').forEach(el => {
+        el.addEventListener('click', (e) => {
+            e.stopPropagation();
+            const id = parseInt(el.getAttribute('data-id'));
+            if (spotsData[id]) openSpot(id);
+            else showToast("地标加载中...", 1000);
+        });
+    });
+    
+    closeModalBtn.addEventListener('click', closeModal);
+    nextBtn.addEventListener('click', nextQuestion);
+    routeBtn.addEventListener('click', showRoute);
+    modal.addEventListener('click', (e) => { if (e.target === modal) closeModal(); });
+    updateScoreUI();
+</script>
+</body>
+</html>
